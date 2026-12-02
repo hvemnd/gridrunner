@@ -12,6 +12,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: gridrunner-bin
+          if-no-files-found: error
           path: |
             .pio/build/cardputer/firmware.bin
             .pio/build/cardputer/gridrunner_merged.bin
