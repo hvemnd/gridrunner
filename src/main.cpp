@@ -132,6 +132,7 @@ struct Settings {
   bool led = true;
   uint8_t bright = 170;
   bool log = true;
+  int8_t rot = -1;         // display rotation, -1 = auto (landscape)
 } S;
 Preferences prefs;
 
@@ -146,6 +147,7 @@ static void saveSettings() {
   prefs.putBool("led", S.led);
   prefs.putUChar("bri", S.bright);
   prefs.putBool("log", S.log);
+  prefs.putChar("rot", S.rot);
 }
 static void loadSettings() {
   prefs.getString("tgt", S.target, sizeof(S.target));
@@ -158,6 +160,8 @@ static void loadSettings() {
   S.led = prefs.getBool("led", true);
   S.bright = prefs.getUChar("bri", 170);
   S.log = prefs.getBool("log", true);
+  S.rot = prefs.getChar("rot", -1);
+  if (S.rot < -1 || S.rot > 3) S.rot = -1;
   if (S.cellM < 2 || S.cellM > 10) S.cellM = 3;
   if (S.dwell < 40 || S.dwell > 300) S.dwell = 80;
 }
@@ -1806,7 +1810,7 @@ static void drawStats() {
 }
 
 // --------------------------------------------------------------- CONFIG ---
-enum { SI_TARGET = 0, SI_EXPECTED, SI_CELL, SI_GOOD, SI_DEAD, SI_DWELL, SI_SOUND, SI_LED, SI_BRIGHT, SI_LOG,
+enum { SI_TARGET = 0, SI_EXPECTED, SI_CELL, SI_GOOD, SI_DEAD, SI_DWELL, SI_SOUND, SI_LED, SI_BRIGHT, SI_ROT, SI_LOG,
        SI_BASELINE, SI_EXPORT, SI_WAYPOINT, SI_CLEARMAP, SI_RESETAP, SI_COUNT };
 static void setupValue(int i, char* out, size_t n) {
   switch (i) {
@@ -1819,6 +1823,7 @@ static void setupValue(int i, char* out, size_t n) {
     case SI_SOUND: snprintf(out, n, "%s", S.sound ? "ON" : "OFF"); break;
     case SI_LED: snprintf(out, n, "%s", S.led ? "ON" : "OFF"); break;
     case SI_BRIGHT: snprintf(out, n, "%d%%", S.bright * 100 / 255); break;
+    case SI_ROT: if (S.rot < 0) snprintf(out, n, "auto (%d)", (int)M5Cardputer.Display.getRotation()); else snprintf(out, n, "%d", S.rot); break;
     case SI_LOG: snprintf(out, n, "%s", !sdOk ? "NO SD" : (S.log ? "ON" : "OFF")); break;
     case SI_BASELINE: snprintf(out, n, "%d nodes", apCount); break;
     case SI_EXPORT: snprintf(out, n, "%s", sdOk ? "KML+CSV" : "NO SD"); break;
@@ -1829,7 +1834,7 @@ static void setupValue(int i, char* out, size_t n) {
   }
 }
 static const char* SETUP_LABEL[] = {"TARGET SSID", "EXPECTED APS", "CELL SIZE", "GOOD >=", "DEAD <", "SCAN DWELL",
-                                    "SOUND", "RGB LED", "BRIGHTNESS", "SD LOGGING", "SAVE BASELINE", "EXPORT NOW",
+                                    "SOUND", "RGB LED", "BRIGHTNESS", "ROTATION", "SD LOGGING", "SAVE BASELINE", "EXPORT NOW",
                                     "DROP WAYPOINT", "CLEAR MAP", "FORGET NODES"};
 static void drawSetup() {
   backdrop(false);
@@ -1860,6 +1865,7 @@ static void drawSetup() {
   int bh = h * rows / SI_COUNT, by = TOP_H + 2 + (h - bh) * setupTop / (SI_COUNT - rows);
   cv.fillRect(SCR_W - 2, by, 2, bh, COL_MAG);
 }
+static void cycleRotation();
 static void setupAdjust(int dir) {
   switch (setupSel) {
     case SI_EXPECTED: S.expected = (uint8_t)constrain((int)S.expected + dir, 0, MAX_AP); break;
@@ -1877,6 +1883,7 @@ static void setupAdjust(int dir) {
       S.bright = (uint8_t)constrain((int)S.bright + dir * 25, 30, 255);
       M5Cardputer.Display.setBrightness(S.bright);
       break;
+    case SI_ROT: cycleRotation(); return;
     case SI_LOG:
       S.log = !S.log;
       if (!S.log && logF) { logF.close(); }
@@ -1988,7 +1995,7 @@ static void pickSelect() {
 // ------------------------------------------------------------- frame ---
 static const char* hintFor(int v) {
   switch (v) {
-    case V_RADAR: return "1-7 views  TAB next  ENTER hunt strongest  x export  w waypoint  s sound";
+    case V_RADAR: return "1-7 views  TAB next  ENTER hunt strongest  x export  w waypoint  s sound  r rotate screen";
     case V_MAP: return "; . , / pan  = - zoom  c follow  f fit  m mode  [ ] AP  t trail  a APs  g grid  l legend  w waypoint  x export";
     case V_LIST: return "; . select  ENTER hunt  n rename  b save baseline  x export";
     case V_HUNT: return "[ ] or , / switch AP  p pin AP here  u unpin  s sound  ` back";
@@ -2029,6 +2036,30 @@ static void render() {
   if (glitchFrames > 0) glitchFrames--;
   else if (random(0, 220) == 0) glitchFrames = 3;
   frameNo++;
+}
+
+// ------------------------------------------------------------ ROTATION ---
+static void applyRotation() {
+  auto& d = M5Cardputer.Display;
+  if (S.rot >= 0) {
+    d.setRotation(S.rot);
+  } else {
+    static const uint8_t order[] = {1, 3, 0, 2};  // first one that reports landscape
+    for (uint8_t r : order) {
+      d.setRotation(r);
+      if (d.width() > d.height()) break;
+    }
+  }
+  Serial.printf("[GRIDRUNNER] rotation %d -> %dx%d\n", (int)d.getRotation(), (int)d.width(), (int)d.height());
+}
+static void cycleRotation() {
+  S.rot = (int8_t)((M5Cardputer.Display.getRotation() + 1) & 3);
+  applyRotation();
+  M5Cardputer.Display.fillScreen(0);
+  saveSettings();
+  char b[44];
+  snprintf(b, sizeof(b), "SCREEN ROTATION %d  (r = next)", S.rot);
+  toast(b, COL_CYAN);
 }
 
 // ---------------------------------------------------------------- BOOT ---
@@ -2133,6 +2164,7 @@ static void onKey(int code, char ch, bool rep) {
   if (code == K_TAB) { view = (view >= V_SETUP) ? V_RADAR : view + 1; return; }
   if (code == K_BACK) { view = (view == V_PICK) ? V_SETUP : V_RADAR; return; }
   if (code == K_NONE && ch == 'x') { exportAll(); return; }
+  if (code == K_NONE && ch == 'r') { cycleRotation(); return; }
   if (code == K_NONE && ch == 's' && view != V_SETUP) {
     S.sound = !S.sound;
     saveSettings();
@@ -2241,10 +2273,10 @@ void setup() {
   M5Cardputer.begin(cfg, true);
   Serial.begin(115200);
   Serial.printf("\n[GRIDRUNNER] boot, reset reason %d, free heap %u\n", (int)esp_reset_reason(), (unsigned)ESP.getFreeHeap());
-  M5Cardputer.Display.setRotation(1);
 
   prefs.begin("gridrun", false);
   loadSettings();
+  applyRotation();
   M5Cardputer.Display.setBrightness(S.bright);
   M5Cardputer.Speaker.setVolume(110);
 

@@ -30,7 +30,7 @@ Navigation: `;` up, `.` down, `,` left, `/` right (or hold fn for the arrow laye
 
 | View | Keys |
 |---|---|
-| Everywhere | `1`–`7` jump to view, `x` export, `w` drop waypoint, `s` sound on/off |
+| Everywhere | `1`–`7` jump to view, `x` export, `w` drop waypoint, `s` sound on/off, `r` rotate screen (saved) |
 | 1 RADAR | ENTER = hunt the strongest AP |
 | 2 MAP | pan with arrows, `=`/`-` zoom, `c` follow me, `f` fit the whole survey, `m`/`M` cycle map mode, `[` `]` pick AP (switches to single-AP mode), `t` trail, `a` AP markers, `g` grid, `l` legend |
 | 3 NODES | select, ENTER = hunt, `n` rename, `b` save baseline |
