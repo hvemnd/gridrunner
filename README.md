@@ -5,7 +5,7 @@ Optional microSD card for logs and exports.
 ## Build the .bin (about 5 min the first time)
 1. Install PlatformIO: `pip install platformio`
 2. In this folder, run `pio run`
-3. The output files are in `.pio/build/cardputer/`:
+3. The output files are in `.pio/build/m5cardputer-adv/`:
    * `gridrunner_merged.bin`: the full image. Flash it at **0x0** with https://espressif.github.io/esptool-js/ or `esptool.py --chip esp32s3 write_flash 0x0 gridrunner_merged.bin`
    * `firmware.bin`: the app image only. Copy it to the SD card and launch it from **M5Launcher**, or flash it at 0x10000.
    * To build and flash in one step over USB-C: `pio run -t upload`. If the port doesn't show up, hold **G0** while plugging in.

@@ -14,5 +14,5 @@ jobs:
           name: gridrunner-bin
           if-no-files-found: error
           path: |
-            .pio/build/cardputer/firmware.bin
-            .pio/build/cardputer/gridrunner_merged.bin
+            .pio/build/m5cardputer-adv/firmware.bin
+            .pio/build/m5cardputer-adv/gridrunner_merged.bin

@@ -213,7 +213,7 @@ int wpCount = 0;
 
 // ------------------------------------------------------------------- gps --
 TinyGPSPlus gps;
-HardwareSerial GPSSerial(1);
+HardwareSerial GPSSerial(2);  // UART2, as in the known-good Cardputer-Adv-GPS-Info firmware
 uint32_t gpsBaud = 115200, gpsBaudSwitchAt = 0, gpsLastOk = 0, gpsLastPassed = 0;
 bool haveOrigin = false, meValid = false;
 double lat0 = 0, lon0 = 0, cosLat0 = 1;
@@ -2212,20 +2212,12 @@ static void onKey(int code, char ch, bool rep) {
   }
 }
 static void dispatchKeys(bool rep) {
-  Keyboard_Class::KeysState& ks = M5Cardputer.Keyboard.keysState();
-  if (ks.fn) {
-    if (ks.up) onKey(K_UP, 0, rep);
-    if (ks.down) onKey(K_DOWN, 0, rep);
-    if (ks.left) onKey(K_LEFT, 0, rep);
-    if (ks.right) onKey(K_RIGHT, 0, rep);
-    if (ks.esc) onKey(K_BACK, 0, rep);
-    if (ks.del) onKey(K_BKSP, 0, rep);
-    return;
-  }
+  // only fields present in every M5Cardputer release: word / enter / del / tab
+  Keyboard_Class::KeysState ks = M5Cardputer.Keyboard.keysState();
   if (ks.enter) onKey(K_ENTER, 0, rep);
-  if (ks.backspace) onKey(K_BKSP, 0, rep);
+  if (ks.del) onKey(K_BKSP, 0, rep);
   if (ks.tab) onKey(K_TAB, 0, rep);
-  for (char c : ks.word) onKey(K_NONE, c, rep);
+  for (auto c : ks.word) onKey(K_NONE, c, rep);
 }
 static void pollKeys() {
   uint32_t now = millis();
@@ -2246,10 +2238,10 @@ static void pollKeys() {
 // ================================================================ SETUP ===
 void setup() {
   auto cfg = M5.config();
-  cfg.led_brightness = 60;
   M5Cardputer.begin(cfg, true);
+  Serial.begin(115200);
+  Serial.printf("\n[GRIDRUNNER] boot, reset reason %d, free heap %u\n", (int)esp_reset_reason(), (unsigned)ESP.getFreeHeap());
   M5Cardputer.Display.setRotation(1);
-  M5.Power.setExtOutput(true);  // 5V to the cap header (no-op where not switchable)
 
   prefs.begin("gridrun", false);
   loadSettings();
@@ -2263,6 +2255,7 @@ void setup() {
   }
   cv.setTextWrap(false);
 
+  Serial.printf("[GRIDRUNNER] sprite ok, heap %u\n", (unsigned)ESP.getFreeHeap());
   // grid memory
   gridIdx = (uint16_t*)malloc(GRID * GRID * sizeof(uint16_t));
   for (int n = MAX_CELLS; n >= 250 && !cells; n /= 2) {
@@ -2270,12 +2263,16 @@ void setup() {
     if (cells) maxCells = n;
   }
   clearMap();
+  Serial.printf("[GRIDRUNNER] grid %d cells, heap %u\n", maxCells, (unsigned)ESP.getFreeHeap());
 
   // hardware bring-up
   static char l1[40], l2[40], l3[40], l4[40], l5[40];
   sdInit();
   GPSSerial.begin(gpsBaud, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+  delay(200);
+  GPSSerial.print("$PCAS03,1,1,1,1,1,1,0,0*02\r\n");  // ATGM336H: enable GGA/GLL/GSA/GSV/RMC/VTG
   gpsBaudSwitchAt = millis() + 3500;
+  Serial.printf("[GRIDRUNNER] sd=%d gnss uart up\n", (int)sdOk);
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(50);
@@ -2287,7 +2284,9 @@ void setup() {
   snprintf(l5, sizeof(l5), "> TARGET: %.20s", S.target[0] ? S.target : "<none>");
   const char* lines[] = {l1, l2, l3, l4, l5};
   startScan();
+  Serial.printf("[GRIDRUNNER] wifi scan started, heap %u\n", (unsigned)ESP.getFreeHeap());
   bootSplash(lines, 5);
+  Serial.println("[GRIDRUNNER] setup done");
 
   sessionStart = millis();
   if (S.target[0]) {
